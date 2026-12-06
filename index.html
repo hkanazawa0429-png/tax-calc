@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="税計算">
+<meta name="format-detection" content="telephone=no">
+<meta name="theme-color" content="#f3f1ea" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#14181a" media="(prefers-color-scheme: dark)">
+<title>税込・税抜・源泉 電卓</title>
+<style>
+:root{
+  --bg:#f3f1ea; --card:#ffffff; --ink:#1b2326; --sub:#6b7679; --line:#e3e0d6;
+  --accent:#0f6e5a; --accent-ink:#ffffff; --seg:#e6e3d9; --warn:#b4492f;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#14181a; --card:#1e2427; --ink:#eef1ee; --sub:#93a0a3; --line:#2c3538;
+    --accent:#3fc2a1; --accent-ink:#0b1a16; --seg:#252d30; --warn:#ef9b84; }
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{
+  background:var(--bg); color:var(--ink);
+  font-family:-apple-system,"Hiragino Sans","Hiragino Kaku Gothic ProN",system-ui,sans-serif;
+  padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px);
+  overflow:hidden; -webkit-text-size-adjust:100%;
+}
+.app{height:100%;display:flex;flex-direction:column;gap:8px;padding:10px 14px 10px;max-width:430px;margin:0 auto}
+.inputrow{display:flex;gap:8px;align-items:stretch}
+.field{flex:1;display:flex;align-items:center;background:var(--card);border:2px solid var(--line);border-radius:14px;padding:0 12px;min-width:0}
+.field:focus-within{border-color:var(--accent)}
+.yen{font-size:22px;color:var(--sub);margin-right:6px}
+#amt{flex:1;min-width:0;border:0;outline:0;background:transparent;color:var(--ink);font-size:32px;font-weight:700;
+  font-variant-numeric:tabular-nums;padding:8px 0;font-family:inherit}
+#amt::placeholder{color:var(--line)}
+#clr{width:60px;border:0;border-radius:14px;background:var(--ink);color:var(--bg);font-size:20px;font-weight:700;font-family:inherit}
+.seg{display:flex;background:var(--seg);border-radius:11px;padding:3px;gap:2px}
+.seg button{flex:1;border:0;background:transparent;color:var(--sub);font:600 13px/1.2 inherit;font-family:inherit;
+  padding:8px 2px;border-radius:9px;white-space:nowrap}
+.seg button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.18)}
+.seg.sm button{font-size:12.5px;padding:6px 2px}
+.cards{flex:1;min-height:0;display:flex;flex-direction:column;gap:7px}
+.card{background:var(--card);border-radius:14px;padding:8px 12px;display:flex;flex-direction:column;justify-content:center;gap:2px;flex:1;min-height:0}
+.card.two{flex:1.5}
+.head{display:flex;justify-content:space-between;align-items:center;font-size:12.5px;color:var(--sub);font-weight:600}
+.row{display:flex;align-items:center;gap:8px}
+.row .lab{font-size:12.5px;color:var(--sub);width:64px;flex:none}
+.row .v{flex:1;text-align:right;font-size:21px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.row .v.big{font-size:26px}
+.cp{flex:none;border:1.5px solid var(--accent);background:transparent;color:var(--accent);font:600 12px inherit;font-family:inherit;
+  border-radius:8px;padding:6px 9px}
+.cp:active{background:var(--accent);color:var(--accent-ink)}
+.cp:disabled{opacity:.3}
+.note{font-size:11.5px;color:var(--sub);font-variant-numeric:tabular-nums}
+.card.net{background:var(--accent);color:var(--accent-ink)}
+.card.net .head,.card.net .note{color:var(--accent-ink);opacity:.85}
+.card.net .cp{border-color:var(--accent-ink);color:var(--accent-ink)}
+.card.net .cp:active{background:var(--accent-ink);color:var(--accent)}
+.mini{display:flex;background:rgba(0,0,0,.18);border-radius:8px;padding:2px}
+.mini button{border:0;background:transparent;color:var(--accent-ink);font:600 12px inherit;font-family:inherit;padding:4px 10px;border-radius:6px;opacity:.75}
+.mini button.on{background:var(--accent-ink);color:var(--accent);opacity:1}
+#toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 70px);transform:translate(-50%,-12px);background:var(--ink);color:var(--bg);
+  padding:9px 18px;border-radius:20px;font-size:14px;font-weight:600;opacity:0;pointer-events:none;transition:.18s}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+@media (max-height:700px){ .row .v{font-size:18px} .row .v.big{font-size:22px} #amt{font-size:27px} }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="inputrow">
+    <label class="field"><span class="yen">¥</span>
+      <input id="amt" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="金額を入力" aria-label="金額">
+    </label>
+    <button id="clr" type="button" aria-label="クリア">C</button>
+  </div>
+
+  <div class="seg" id="modeSeg">
+    <button type="button" data-m="ex">税抜から計算</button>
+    <button type="button" data-m="inc10">税込10%から逆算</button>
+    <button type="button" data-m="inc8">税込8%から逆算</button>
+  </div>
+  <div class="seg sm" id="roundSeg">
+    <button type="button" data-r="floor">切り捨て</button>
+    <button type="button" data-r="round">四捨五入</button>
+    <button type="button" data-r="ceil">切り上げ</button>
+  </div>
+
+  <div class="cards">
+    <div class="card">
+      <div class="head">税抜金額（本体価格）</div>
+      <div class="row"><span class="v big" data-k="base">–</span><button class="cp" data-k="base">コピー</button></div>
+    </div>
+
+    <div class="card two">
+      <div class="head">消費税10%</div>
+      <div class="row"><span class="lab">税額</span><span class="v" data-k="tax10">–</span><button class="cp" data-k="tax10">コピー</button></div>
+      <div class="row"><span class="lab">税込合計</span><span class="v" data-k="tot10">–</span><button class="cp" data-k="tot10">コピー</button></div>
+    </div>
+
+    <div class="card two">
+      <div class="head">消費税8%（軽減税率）</div>
+      <div class="row"><span class="lab">税額</span><span class="v" data-k="tax8">–</span><button class="cp" data-k="tax8">コピー</button></div>
+      <div class="row"><span class="lab">税込合計</span><span class="v" data-k="tot8">–</span><button class="cp" data-k="tot8">コピー</button></div>
+    </div>
+
+    <div class="card">
+      <div class="head"><span>源泉徴収税額（税抜に対して）</span></div>
+      <div class="row"><span class="v big" data-k="wh">–</span><button class="cp" data-k="wh">コピー</button></div>
+      <div class="note" id="whNote">適用税率：10.21%</div>
+    </div>
+
+    <div class="card net">
+      <div class="head"><span>手取り・振込額</span>
+        <div class="mini" id="netSeg"><button type="button" data-n="10">税込10%</button><button type="button" data-n="8">税込8%</button></div>
+      </div>
+      <div class="row"><span class="v big" data-k="net">–</span><button class="cp" data-k="net">コピー</button></div>
+      <div class="note" id="netNote">税込 − 源泉徴収</div>
+    </div>
+  </div>
+</div>
+<div id="toast" role="status">コピー完了</div>
+
+<script>
+(function(){
+  var KEY='taxcalc.v1';
+  var S={amt:'',mode:'ex',round:'floor',net:10};
+  try{var o=JSON.parse(localStorage.getItem(KEY)||'{}');
+    if(/^\d{0,12}$/.test(o.amt||''))S.amt=o.amt||'';
+    if(['ex','inc10','inc8'].indexOf(o.mode)>=0)S.mode=o.mode;
+    if(['floor','round','ceil'].indexOf(o.round)>=0)S.round=o.round;
+    if(o.net===8||o.net===10)S.net=o.net;}catch(e){}
+  function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
+
+  var $=function(s,r){return (r||document).querySelector(s)};
+  var $$=function(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s))};
+  var yen=function(n){return '¥'+n.toLocaleString('ja-JP')};
+  var vals={};
+
+  // 整数 a / b を指定の端数処理で割る（a,b は正の整数）
+  function rdiv(a,b){
+    var q=Math.floor(a/b), rem=a-q*b;
+    if(S.round==='floor')return q;
+    if(S.round==='ceil')return rem>0?q+1:q;
+    return rem*2>=b?q+1:q;
+  }
+
+  function calc(){
+    var N=S.amt===''?null:parseInt(S.amt,10);
+    vals={};
+    if(N===null||isNaN(N))return;
+    var base;
+    if(S.mode==='ex')base=N;
+    else if(S.mode==='inc10')base=rdiv(N*100,110);
+    else base=rdiv(N*100,108);
+    var tax10=rdiv(base*10,100), tax8=rdiv(base*8,100);
+    var tot10=base+tax10, tot8=base+tax8;
+    if(S.mode==='inc10'){tot10=N;tax10=N-base;}
+    if(S.mode==='inc8'){tot8=N;tax8=N-base;}
+    // 源泉徴収：100万円以下 10.21%／超過分 20.42%
+    var LIM=1000000, numer;
+    if(base<=LIM)numer=base*1021; else numer=LIM*1021+(base-LIM)*2042;
+    var wh=rdiv(numer,10000);
+    var netTot=S.net===8?tot8:tot10;
+    vals={base:base,tax10:tax10,tot10:tot10,tax8:tax8,tot8:tot8,wh:wh,net:netTot-wh,netTot:netTot,over:base>LIM};
+  }
+
+  function render(){
+    calc();
+    $$('.v[data-k]').forEach(function(el){
+      var v=vals[el.dataset.k];
+      el.textContent=(v===undefined)?'–':yen(v);
+    });
+    $$('.cp').forEach(function(b){b.disabled=(vals[b.dataset.k]===undefined)});
+    var hasV=vals.base!==undefined;
+    $('#whNote').textContent=!hasV?'適用税率：10.21%（100万円超の部分は20.42%）':
+      vals.over?'適用税率：100万円以下 10.21%／超過分 20.42%':'適用税率：10.21%';
+    $('#netNote').textContent=!hasV?('税込'+S.net+'% − 源泉徴収税額'):
+      '税込'+S.net+'% '+yen(vals.netTot)+' − 源泉 '+yen(vals.wh);
+    $$('#modeSeg button').forEach(function(b){b.classList.toggle('on',b.dataset.m===S.mode)});
+    $$('#roundSeg button').forEach(function(b){b.classList.toggle('on',b.dataset.r===S.round)});
+    $$('#netSeg button').forEach(function(b){b.classList.toggle('on',+b.dataset.n===S.net)});
+  }
+
+  var inp=$('#amt');
+  function setInput(){inp.value=S.amt===''?'':Number(S.amt).toLocaleString('ja-JP');}
+  inp.addEventListener('input',function(){
+    var d=inp.value.replace(/[０-９]/g,function(c){return String.fromCharCode(c.charCodeAt(0)-65248)}).replace(/\D/g,'').replace(/^0+(?=\d)/,'').slice(0,12);
+    S.amt=d;setInput();save();render();
+  });
+  $('#clr').addEventListener('click',function(){S.amt='';setInput();save();render();inp.focus();});
+
+  $('#modeSeg').addEventListener('click',function(e){
+    var b=e.target.closest('button');if(!b)return;
+    S.mode=b.dataset.m;
+    if(S.mode==='inc10')S.net=10;
+    if(S.mode==='inc8')S.net=8;
+    save();render();
+  });
+  $('#roundSeg').addEventListener('click',function(e){
+    var b=e.target.closest('button');if(!b)return;S.round=b.dataset.r;save();render();
+  });
+  $('#netSeg').addEventListener('click',function(e){
+    var b=e.target.closest('button');if(!b)return;S.net=+b.dataset.n;save();render();
+  });
+
+  var tt;
+  function toast(msg){
+    var t=$('#toast');t.textContent=msg;t.classList.add('show');
+    clearTimeout(tt);tt=setTimeout(function(){t.classList.remove('show')},1200);
+  }
+  function copyText(text){
+    if(navigator.clipboard&&window.isSecureContext){
+      return navigator.clipboard.writeText(text).catch(function(){return legacy(text)});
+    }
+    return legacy(text);
+  }
+  function legacy(text){
+    return new Promise(function(res,rej){
+      var ta=document.createElement('textarea');
+      ta.value=text;ta.setAttribute('readonly','');
+      ta.style.cssText='position:fixed;top:0;left:0;opacity:0;font-size:16px';
+      document.body.appendChild(ta);ta.focus();ta.select();ta.setSelectionRange(0,text.length);
+      var ok=false;try{ok=document.execCommand('copy')}catch(e){}
+      document.body.removeChild(ta);ok?res():rej();
+    });
+  }
+  document.addEventListener('click',function(e){
+    var b=e.target.closest('.cp');if(!b||b.disabled)return;
+    var v=vals[b.dataset.k];if(v===undefined)return;
+    copyText(String(v)).then(function(){toast('コピー完了')},function(){toast('コピー失敗')});
+  });
+
+  setInput();render();
+})();
+</script>
+</body>
+</html>
